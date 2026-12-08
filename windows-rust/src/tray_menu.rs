@@ -1,5 +1,5 @@
 use crate::language::tr;
-use crate::{App, OPENAI, autostart, litellm_label, nwg, title};
+use crate::{App, OPENAI, autostart, fast_models, litellm_label, nwg, title};
 use std::{ptr, sync::atomic::Ordering::SeqCst};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, DestroyMenu, MF_CHECKED, MF_GRAYED, MF_SEPARATOR, MF_STRING,
@@ -42,6 +42,13 @@ impl App {
         if lite {
             item(3, tr!("refresh.models"), ready, false);
         }
+        let fast = fast_models::enabled();
+        item(
+            11,
+            tr!("show.fast.models"),
+            ready && fast.is_ok(),
+            matches!(&fast, Ok(true)),
+        );
         let status = self.status_text.borrow();
         if self.error.borrow().is_some() {
             item(4, tr!("switch.error.details"), true, false);
@@ -111,6 +118,15 @@ impl App {
                 {
                     let message = tr!("could.not.change.startup", error);
                     nwg::error_message(title(), &message);
+                }
+            }
+            11 if self.phase.load(SeqCst) == 0 => {
+                match fast.and_then(|enabled| fast_models::set_enabled(!enabled)) {
+                    Ok(()) if lite => self.switch("litellm"),
+                    Ok(()) => {}
+                    Err(error) => {
+                        nwg::error_message(title(), &tr!("could.not.save.fast.models", error));
+                    }
                 }
             }
             8 if self.phase.load(SeqCst) == 0 => nwg::stop_thread_dispatch(),

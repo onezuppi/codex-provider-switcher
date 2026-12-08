@@ -4,6 +4,7 @@ mod app;
 mod autostart;
 mod codex;
 mod dialog;
+mod fast_models;
 mod language;
 mod limits_view;
 mod litellm;

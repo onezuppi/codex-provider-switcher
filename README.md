@@ -30,7 +30,9 @@ Replace the example URL. The switcher updates the endpoint from the environment 
 
 ### Fast processing
 
-Ask the gateway administrator to expose a separate model alias with `litellm_params.service_tier: priority` for a supported OpenAI deployment. Refresh models in the switcher and choose that alias in Codex. The switcher's generated catalog does not advertise `/fast` or `/ultrafast` controls. Confirm the actual tier in the upstream response's `service_tier`; a model name alone does not confirm it. See [LiteLLM's Codex guide](https://docs.litellm.ai/docs/proxy/client_setup/codex_cli) and [OpenAI Fast mode](https://developers.openai.com/api/docs/guides/fast-mode).
+The **Show Fast models** tray option is off by default. It includes existing LiteLLM aliases ending in `-fast`, such as `sol-fast`, immediately after `sol` when both are available. Configure priority processing for those aliases on the gateway. Changing the setting while LiteLLM is active starts a catalog refresh and asks before restarting Codex. If you cancel, use **Refresh models** later to apply the saved setting.
+
+Use **Refresh models** in the tray menu to import advertised Fast tiers. Codex Desktop may hide its speed control for custom providers even when the catalog includes Fast. For a model that advertises Fast, launch the CLI with `codex -m <model-id> -c 'service_tier="fast"'` while LiteLLM is active. This sets the preferred tier for that CLI launch. Check the response `service_tier` to confirm priority processing.
 
 ## Build and diagnostics
 

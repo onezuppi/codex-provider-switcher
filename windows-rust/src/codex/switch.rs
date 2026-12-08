@@ -4,7 +4,7 @@ use super::{
     close::{CloseOutcome, close_when_idle},
     commit::{commit, ensure_unchanged, reopen_after_switch},
     home, provider,
-    rpc::CONTEXT_KEYS,
+    rpc::MODEL_OVERRIDE_KEYS,
 };
 use crate::language::tr;
 use crate::{Result, fail, litellm};
@@ -60,17 +60,7 @@ pub fn change(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Value::Null,
         Err(error) => return Err(error.into()),
     };
-    let prior_context = saved_choices
-        .get("switcher_previous_context")
-        .cloned()
-        .unwrap_or_else(|| {
-            Value::Object(
-                CONTEXT_KEYS
-                    .into_iter()
-                    .map(|key| (key.into(), before.user[key].clone()))
-                    .collect(),
-            )
-        });
+    let prior_context = before.prior_model_overrides(&saved_choices);
     let prior_catalog = saved_choices["switcher_previous_catalog"].clone();
     let prior_catalog = if prior_catalog
         .as_str()
@@ -87,7 +77,7 @@ pub fn change(
     let (model, catalog_path, endpoint) = if let Some(gateway) = gateway {
         progress(tr!("loading.litellm.models").into());
         let (model, mut catalog) =
-            litellm::catalog(&gateway, before.user["model"].as_str(), prior_catalog)?;
+            desktop.litellm_catalog(&gateway, before.user["model"].as_str(), prior_catalog)?;
         if !catalog["models"].as_array().is_some_and(|entries| {
             entries
                 .iter()
@@ -155,7 +145,7 @@ pub fn change(
             saved_choices["switcher_previous_model"].clone()
         };
         let mut values = json!({"model_provider":target, "model":model_override, "model_catalog_json":catalog_path});
-        for key in CONTEXT_KEYS {
+        for key in MODEL_OVERRIDE_KEYS {
             values[key] = if target == "litellm" {
                 Value::Null
             } else {

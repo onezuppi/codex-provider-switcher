@@ -2,11 +2,12 @@ use super::Desktop;
 use crate::language::tr;
 use crate::{Result, fail, litellm};
 use serde_json::{Value, json};
-use std::{env, fs, path::Path};
+use std::{env, fs, os::windows::process::CommandExt, path::Path, process::Command};
 
 pub fn check_catalog() -> Result<usize> {
     let desktop = Desktop::find()?;
-    let (model, catalog) = litellm::catalog(&litellm::Gateway::from_env()?, None, Value::Null)?;
+    let (model, catalog) =
+        desktop.litellm_catalog(&litellm::Gateway::from_env()?, None, Value::Null)?;
     let path = env::temp_dir().join(format!(
         "provider-switcher-{}-catalog.json",
         std::process::id()
@@ -15,6 +16,33 @@ pub fn check_catalog() -> Result<usize> {
     let result = verify_catalog(&desktop, &path, &model);
     let _ = fs::remove_file(path);
     result
+}
+
+impl Desktop {
+    fn client_version(&self) -> Option<String> {
+        let output = Command::new(&self.cli)
+            .arg("--version")
+            .creation_flags(super::NO_WINDOW)
+            .output()
+            .ok()?;
+        let version = std::str::from_utf8(&output.stdout)
+            .ok()?
+            .split_whitespace()
+            .nth(1)?;
+        output
+            .status
+            .success()
+            .then(|| version.split('-').next().unwrap_or(version).to_owned())
+    }
+
+    pub(super) fn litellm_catalog(
+        &self,
+        gateway: &litellm::Gateway,
+        current: Option<&str>,
+        previous: Value,
+    ) -> Result<(String, Value)> {
+        litellm::catalog(gateway, current, previous, self.client_version().as_deref())
+    }
 }
 
 pub(super) fn verify_catalog(desktop: &Desktop, path: &Path, model: &str) -> Result<usize> {
@@ -74,6 +102,19 @@ pub(super) fn verify_catalog(desktop: &Desktop, path: &Path, model: &str) -> Res
                     return fail(tr!("codex.did.not.confirm.image.capabilities.for", slug));
                 }
                 let actual = &models[slug];
+                let has_tier = |tiers: &Value| {
+                    tiers
+                        .as_array()
+                        .is_some_and(|tiers| tiers.iter().any(|tier| tier["id"] == "priority"))
+                };
+                let legacy_fast = actual["additionalSpeedTiers"]
+                    .as_array()
+                    .is_some_and(|tiers| tiers.iter().any(|tier| tier == "fast"));
+                if has_tier(&entry["service_tiers"])
+                    != (has_tier(&actual["serviceTiers"]) || legacy_fast)
+                {
+                    return fail(tr!("codex.did.not.confirm.fast", slug));
+                }
                 let efforts = |items: &Value, field: &str| {
                     items
                         .as_array()

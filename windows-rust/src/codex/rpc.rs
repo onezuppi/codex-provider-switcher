@@ -11,14 +11,18 @@ use std::{
     time::{Duration, Instant},
 };
 
-pub(super) const CONTEXT_KEYS: [&str; 2] =
-    ["model_context_window", "model_auto_compact_token_limit"];
-const SWITCH_KEYS: [&str; 5] = [
+pub(super) const MODEL_OVERRIDE_KEYS: [&str; 3] = [
+    "model_context_window",
+    "model_auto_compact_token_limit",
+    "model_reasoning_effort",
+];
+const SWITCH_KEYS: [&str; 6] = [
     "model_provider",
     "model",
     "model_catalog_json",
-    CONTEXT_KEYS[0],
-    CONTEXT_KEYS[1],
+    MODEL_OVERRIDE_KEYS[0],
+    MODEL_OVERRIDE_KEYS[1],
+    MODEL_OVERRIDE_KEYS[2],
 ];
 
 impl Desktop {

@@ -1,4 +1,7 @@
 {
+  "show.fast.models": "Показывать модели Fast",
+  "could.not.save.fast.models": "Не удалось сохранить настройку моделей Fast: {0}.",
+  "codex.did.not.confirm.fast": "Codex не подтвердил поддержку Fast для модели {0}.",
   "codex.did.not.confirm.reasoning": "Codex не подтвердил уровни reasoning для {0}.",
   "litellm.model_context_unknown": "LiteLLM не сообщил лимит контекста для {0}. Codex не перезапущен.",
   "codex.account.signed_out": "Вход в ChatGPT не выполнен",

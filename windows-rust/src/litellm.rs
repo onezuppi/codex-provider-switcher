@@ -1,4 +1,5 @@
 use crate::{Result, language::tr};
+mod capabilities;
 mod gateway;
 mod limits;
 mod vision;
@@ -120,8 +121,10 @@ pub fn catalog(
     gateway: &Gateway,
     current: Option<&str>,
     previous_catalog: Value,
+    client_version: Option<&str>,
 ) -> Result<(String, Value)> {
     let data = gateway.get("v1/models", &[])?;
+    let show_fast = crate::fast_models::enabled()?;
     let mut seen = BTreeSet::new();
     let mut ids: Vec<_> = data["data"]
         .as_array()
@@ -142,9 +145,13 @@ pub fn catalog(
         })
         .filter_map(|row| row["id"].as_str())
         .filter(|id| !id.trim().is_empty() && !id.chars().any(char::is_control))
+        .filter(|id| show_fast || !crate::fast_models::is_alias(id))
         .filter(|id| seen.insert(*id))
         .collect();
     ids.sort_by_cached_key(|id| std::cmp::Reverse(vision::model_version(id)));
+    if show_fast {
+        crate::fast_models::pair_aliases(&mut ids);
+    }
     let model = current
         .filter(|m| seen.contains(m))
         .or_else(|| ids.first().copied())
@@ -152,6 +159,7 @@ pub fn catalog(
     let groups = gateway.get("model_group/info", &[])?;
     let image_models = vision::image_models(&groups)?;
     let reasoning_models = gateway::reasoning_models();
+    let codex_catalog = capabilities::read(gateway, client_version);
     let models: Vec<_> = ids.into_iter()
         .enumerate().map(|(index, id)| { let context = vision::context_window(&groups, &data, id);
             let gemma = id.eq_ignore_ascii_case("Gemma-4");
@@ -174,6 +182,7 @@ pub fn catalog(
             "experimental_supported_tools": [], "input_modalities": if gemma || image_models.contains(id) { json!(["text", "image"]) } else { json!(["text"]) },
         });
             if gemma { entry["tool_mode"] = json!("code_mode_only"); }
+            capabilities::apply(&codex_catalog, id, &mut entry);
             entry
         }).collect();
     Ok((

@@ -1,6 +1,6 @@
 use super::{
     Desktop, Rpc,
-    rpc::{CONTEXT_KEYS, Config},
+    rpc::{Config, MODEL_OVERRIDE_KEYS},
 };
 use crate::{Result, fail, language::tr};
 use serde_json::Value;
@@ -25,7 +25,7 @@ pub(super) fn commit(
         && (values["model"].is_null() || actual.effective["model"] == values["model"])
         && actual.effective["model_catalog_json"] == values["model_catalog_json"]
         && (target != "litellm"
-            || CONTEXT_KEYS
+            || MODEL_OVERRIDE_KEYS
                 .into_iter()
                 .all(|key| actual.effective[key].is_null()))
         && (!with_endpoint
@@ -82,4 +82,20 @@ pub(super) fn reopen_after_switch(
         };
     }
     result
+}
+
+impl Config {
+    pub(super) fn prior_model_overrides(&self, saved: &Value) -> Value {
+        Value::Object(
+            MODEL_OVERRIDE_KEYS
+                .into_iter()
+                .map(|key| {
+                    let value = saved["switcher_previous_context"]
+                        .get(key)
+                        .unwrap_or(&self.user[key]);
+                    (key.into(), value.clone())
+                })
+                .collect(),
+        )
+    }
 }
