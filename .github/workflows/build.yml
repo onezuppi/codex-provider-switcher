@@ -1,0 +1,49 @@
+name: Builds
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy --target x86_64-pc-windows-msvc
+      - run: cargo +stable fmt --manifest-path windows-rust/Cargo.toml --all -- --check
+      - run: cargo +stable clippy --manifest-path windows-rust/Cargo.toml --release --locked -- -D warnings
+      - run: cargo +stable test --manifest-path windows-rust/Cargo.toml --release --locked
+      - name: Build Windows x64
+        shell: pwsh
+        run: |
+          $env:RUSTUP_TOOLCHAIN = 'stable-x86_64-pc-windows-msvc'
+          ./scripts/build-windows.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item windows-rust/target/release/codex-provider-switcher.exe dist/CodexProviderSwitcher.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CodexProviderSwitcher-windows-x64
+          path: dist/CodexProviderSwitcher.exe
+          if-no-files-found: error
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish build artifacts on the tagged release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --dir dist
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
+            dist/CodexProviderSwitcher-windows-x64/CodexProviderSwitcher.exe

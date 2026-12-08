@@ -1,0 +1,13 @@
+/build/
+/dist/
+/windows-rust/target/
+/.omx/
+/.codex/*
+!/.codex/skills/
+/.codex/skills/*
+!/.codex/skills/rust-desktop-quality/
+.env
+.env.*
+*.log
+*.pdb
+.DS_Store
