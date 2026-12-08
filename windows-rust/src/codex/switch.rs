@@ -93,7 +93,10 @@ pub fn change(
                 .iter()
                 .any(|entry| entry["slug"] == model && entry["context_window"].is_number())
         }) {
-            return fail(tr!("litellm.model_context_unknown", model));
+            return fail(crate::language::interpolate(
+                tr!("litellm.model_context_unknown"),
+                std::slice::from_ref(&model),
+            ));
         }
         catalog["switcher_previous_model"] = saved_choices["switcher_previous_model"].clone();
         catalog["switcher_previous_context"] = prior_context.clone();
