@@ -12,7 +12,9 @@ mod switch;
 mod terminate;
 
 use crate::{Result, fail};
-use std::{env, fs, os::windows::process::CommandExt, path::PathBuf, process::Command};
+use std::{
+    env, fs, os::windows::process::CommandExt, path::PathBuf, process::Command, time::SystemTime,
+};
 
 pub use catalog::check_catalog;
 use desktop::Desktop;
@@ -20,6 +22,20 @@ use rpc::Rpc;
 pub use switch::change;
 
 const NO_WINDOW: u32 = 0x08000000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConfigStamp {
+    modified: Option<SystemTime>,
+    len: u64,
+}
+
+pub fn config_stamp() -> Option<ConfigStamp> {
+    let metadata = fs::metadata(home().join("config.toml")).ok()?;
+    Some(ConfigStamp {
+        modified: metadata.modified().ok(),
+        len: metadata.len(),
+    })
+}
 
 pub fn home() -> PathBuf {
     env::var_os("CODEX_HOME")

@@ -122,6 +122,8 @@ fn ui(target: Option<&'static str>, show: bool) -> Result<()> {
         .active(true)
         .build(&mut timer)?;
     let (tx, rx) = mpsc::channel();
+    let initial_stamp = codex::config_stamp();
+    let initial_provider = codex::provider().ok();
     let app = std::rc::Rc::new(App {
         tray: RefCell::new(nwg::TrayNotification::default()),
         tray_registered: Cell::new(false),
@@ -136,10 +138,12 @@ fn ui(target: Option<&'static str>, show: bool) -> Result<()> {
         error: RefCell::new(None),
         quota: Default::default(),
         account: Default::default(),
-        viewing_openai: Cell::new(codex::provider().is_ok_and(|p| p == "openai")),
+        viewing_openai: Cell::new(initial_provider.as_deref() == Some("openai")),
         last_chip_click: Cell::new(None),
         limit_motion: Cell::new(false),
-        provider: RefCell::new(codex::provider().ok()),
+        provider: RefCell::new(initial_provider),
+        provider_stamp: Cell::new(Some(initial_stamp)),
+        last_tip: Cell::new(None),
         tx,
         rx,
     });

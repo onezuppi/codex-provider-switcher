@@ -40,6 +40,8 @@ pub struct App {
     pub limit_motion: Cell<bool>,
     pub last_chip_click: Cell<Option<(panel::Action, Instant, i32, i32)>>,
     pub provider: RefCell<Option<String>>,
+    pub provider_stamp: Cell<Option<Option<codex::ConfigStamp>>>,
+    pub last_tip: Cell<Option<&'static str>>,
     pub tx: Sender<Message>,
     pub rx: Receiver<Message>,
 }
@@ -64,13 +66,16 @@ impl App {
             .tip(Some(self.tray_tip()))
             .build(&mut tray);
         // NWG does not report whether Explorer accepted NIM_ADD.
-        self.tray_registered.set(
-            added.is_ok() && unsafe { Shell_NotifyIconGetRect(&id, &mut RECT::default()) >= 0 },
-        );
+        let registered =
+            added.is_ok() && unsafe { Shell_NotifyIconGetRect(&id, &mut RECT::default()) >= 0 };
+        self.tray_registered.set(registered);
+        self.last_tip.set(registered.then(|| self.tray_tip()));
     }
 
     pub fn tick(&self) {
+        let mut dirty = false;
         for message in self.rx.try_iter() {
+            dirty = true;
             match message {
                 Message::Progress(note) if self.phase.load(SeqCst) != 2 => {
                     *self.status_text.borrow_mut() = note
@@ -83,6 +88,7 @@ impl App {
                 Message::Switched(result) => {
                     self.phase.store(0, SeqCst);
                     self.activation.set(None);
+                    self.provider_stamp.set(None);
                     self.update_animation();
                     match result {
                         Ok(status) => *self.status_text.borrow_mut() = status,
@@ -102,18 +108,27 @@ impl App {
                 }
             }
         }
-        let provider = codex::provider().ok();
-        if provider.is_some() && *self.provider.borrow() != provider {
-            self.viewing_openai
-                .set(provider.as_deref() == Some("openai"));
+        let stamp = codex::config_stamp();
+        if self.provider_stamp.get() != Some(stamp) {
+            self.provider_stamp.set(Some(stamp));
+            let provider = codex::provider().ok();
+            let changed = *self.provider.borrow() != provider;
+            if provider.is_some() && changed {
+                self.viewing_openai
+                    .set(provider.as_deref() == Some("openai"));
+            }
+            *self.provider.borrow_mut() = provider;
+            dirty |= changed;
         }
-        *self.provider.borrow_mut() = provider;
         self.refresh_if_due();
         if !self.tray_registered.get() {
             self.register_tray();
+            dirty = true;
         }
         self.update_tip();
-        self.redraw_panel();
+        if dirty {
+            self.redraw_panel();
+        }
     }
 
     pub fn switch(&self, target: &'static str) {
@@ -148,8 +163,10 @@ impl App {
     }
 
     fn update_tip(&self) {
-        if self.tray_registered.get() {
-            self.tray.borrow().set_tip(self.tray_tip());
+        let tip = self.tray_tip();
+        if self.tray_registered.get() && self.last_tip.get() != Some(tip) {
+            self.tray.borrow().set_tip(tip);
+            self.last_tip.set(Some(tip));
         }
     }
 
